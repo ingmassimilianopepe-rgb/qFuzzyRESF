@@ -2,7 +2,7 @@
   "type": "Standard",
   "name": "qFuzzyRESF · Scan to BIM",
   "icon": ":/CC/plugin/qFuzzyRESF/resources/icon.svg",
-  "description": "qFuzzyRESF 0.4.0: unified IFC4 reconstruction, robust geometry and experimental evidence/relational hypothesis profiles. Experimental; requires Python dependencies.",
+  "description": "qFuzzyRESF 0.8.0: catalogue-guided IFC4 wall refinement with matched mean, crisp and fuzzy-minimum controls. Python backend and reference catalogue included; review inferred geometry.",
   "authors": [
     {"name": "Massimiliano Pepe", "email": "massimiliano.pepe@unich.it"},
     {"name": "Donato Palumbo"}

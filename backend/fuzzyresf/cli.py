@@ -16,6 +16,8 @@ import sys
 import tempfile
 import time
 
+from . import __version__, DEFAULT_PROFILE
+
 
 CATALOGUE_PROFILES = {"experimental_catalogue_crisp": "crisp",
                       "experimental_catalogue_continuous": "mean",
@@ -76,7 +78,8 @@ def validate_request(request):
         or not 1e-6 <= scale <= 1000
     ):
         raise ValueError("Invalid conversion factor to metres.")
-    profile = request.get("profile", "monotone")
+    default_profile = DEFAULT_PROFILE if request.get("mode", "unified") == "unified" else "monotone"
+    profile = request.get("profile", default_profile)
     if profile not in {"monotone", "legacy", "geometry_only", "evidence", "relational", "experimental_local_continuous", "experimental_local_fuzzy", *CATALOGUE_PROFILES}:
         raise ValueError("Unknown profile.")
     mode = request.get("mode", "unified")
@@ -220,7 +223,7 @@ def run(request):
             emit("warning", message=warning)
         write_json(work / "validation.json", validation)
         summary = {
-            "tool_version": "0.4.0",
+            "tool_version": __version__,
             "mode": mode,
             "method_version": inference.get("method_version", "0.6"),
             "schema_version": 1,
@@ -273,8 +276,9 @@ def run(request):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="qFuzzyRESF: point cloud to IFC4 (pilot)"
+        description="qFuzzyRESF 0.8: catalogue-guided point cloud to IFC4"
     )
+    parser.add_argument("--version", action="version", version=f"qFuzzyRESF {__version__}")
     parser.add_argument(
         "--check", action="store_true", help="Check Python dependencies"
     )
@@ -283,7 +287,8 @@ def main(argv=None):
     parser.add_argument("--output", type=Path)
     parser.add_argument("--meters-per-unit", type=float, default=1.0)
     parser.add_argument(
-        "--profile", choices=["monotone", "legacy", "geometry_only", "evidence", "relational", "experimental_local_continuous", "experimental_local_fuzzy", *CATALOGUE_PROFILES], default="monotone"
+        "--profile", choices=["monotone", "legacy", "geometry_only", "evidence", "relational", "experimental_local_continuous", "experimental_local_fuzzy", *CATALOGUE_PROFILES], default=None,
+        help="Defaults to catalogue mean for unified jobs; monotone for legacy modes"
     )
     parser.add_argument("--catalogue", type=Path, help="Optional typed JSON catalogue for experimental_catalogue profiles")
     parser.add_argument("--mode", choices=["unified", "interior", "exterior"], default="unified")
@@ -296,7 +301,8 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, interrupted)
     try:
         if args.check:
-            emit("ready", python=sys.executable, versions=dependencies())
+            emit("ready", tool_version=__version__, default_profile=DEFAULT_PROFILE,
+                 python=sys.executable, versions=dependencies())
             return 0
         if args.request:
             request = json.loads(args.request.read_text(encoding="utf-8"))
@@ -308,7 +314,7 @@ def main(argv=None):
                 "input": {"path": str(args.input)},
                 "output": str(args.output),
                 "meters_per_unit": args.meters_per_unit,
-                "profile": args.profile,
+                "profile": args.profile or (DEFAULT_PROFILE if args.mode == "unified" else "monotone"),
                 "mode": args.mode,
                 "limits": {"max_voxels": args.max_voxels},
             }

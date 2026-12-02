@@ -7,6 +7,9 @@ on:
 env:
   OPENBLAS_NUM_THREADS: 2
   OMP_NUM_THREADS: 2
+  QFUZZYRESF_VERSION: 0.8.0
+  CLOUDCOMPARE_TAG: v2.14.beta4
+  CLOUDCOMPARE_SHA: 626fc86f777a77c827b95e7e650777c6f0257ae6
 permissions:
   contents: read
 concurrency:
@@ -42,21 +45,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: CloudCompare/CloudCompare
-          ref: 001bfd04a13101bfee84a28a6eaa3c7a6338b526
+          ref: 626fc86f777a77c827b95e7e650777c6f0257ae6
           path: CloudCompare
       - name: Core submodules
         working-directory: CloudCompare
-        run: git submodule update --init --recursive --depth 1 libs/qCC_db/extern/CCCoreLib libs/qPCP libs/CCAppCommon/QDarkStyleSheet plugins/core/IO/MeshIO
+        run: git submodule update --init --recursive --depth 1 libs/qCC_db/extern/CCCoreLib libs/qPCP libs/CCAppCommon/QDarkStyleSheet plugins/core/IO/MeshIO plugins/core/IO/qE57IO/extern/libE57Format
       - name: Attach plugin
         shell: bash
         run: |
-          mkdir -p CloudCompare/plugins/private/qFuzzyRESF
-          cp -r plugin/. CloudCompare/plugins/private/qFuzzyRESF/
+          python - <<'PY'
+          from pathlib import Path
+          import shutil, subprocess
+          source = Path('plugin')
+          target = Path('CloudCompare/plugins/private/qFuzzyRESF')
+          for name in subprocess.check_output(['git', '-C', str(source), 'ls-files', '-z']).decode().split('\0'):
+              if name:
+                  destination = target / name
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(source / name, destination)
+          PY
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools libqt6opengl6-dev libgl1-mesa-dev liblaszip-dev
+          sudo apt-get install -y qt6-base-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools libqt6opengl6-dev libgl1-mesa-dev liblaszip-dev libxerces-c-dev
       - name: Windows Qt
         if: runner.os == 'Windows'
         uses: jurplel/install-qt-action@v4
@@ -81,8 +93,20 @@ jobs:
           Copy-Item LASzip/include/laszip/laszip_common.h laszip-install/include/laszip_common.h
           cmake -S plugin/tests/laszip_probe -B laszip-probe-build -DLASZIP_ROOT=${{ github.workspace }}/laszip-install
           cmake --build laszip-probe-build --config Release
+      - uses: actions/checkout@v4
+        if: runner.os == 'Windows'
+        with:
+          repository: apache/xerces-c
+          ref: 53c16411466bf90c62617831fe92ed0f41e70882
+          path: xerces-c
+      - name: Windows Xerces for E57
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S xerces-c -B xerces-build -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/xerces-install -DBUILD_SHARED_LIBS=OFF -Dtranscoder=windows -Dnetwork=OFF -Dmessage-loader=inmemory -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
+          cmake --build xerces-build --config Release --parallel 3
+          cmake --install xerces-build --config Release
       - name: Configure
-        run: cmake -S CloudCompare -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/dist "-DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }};${{ github.workspace }}/laszip-install" -DPLUGIN_IO_QLAS=ON -DOPTION_MP_BUILD=ON -DPLUGIN_STANDARD_QFUZZYRESF=ON -DQFUZZYRESF_BUILD_SMOKE_TESTS=ON -DOPTION_BUILD_CCVIEWER=OFF -DCCCORELIB_USE_TBB=OFF -DCCCORELIB_USE_CGAL=OFF
+        run: cmake -S CloudCompare -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/dist "-DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }};${{ github.workspace }}/laszip-install;${{ github.workspace }}/xerces-install" "-DCMAKE_CXX_FLAGS=${{ runner.os == 'Windows' && '-DXERCES_STATIC_LIBRARY' || '' }}" -DPLUGIN_IO_QLAS=ON -DPLUGIN_IO_QE57=ON -DPLUGIN_IO_QE57_USE_SYSTEM_LIBE57FORMAT=OFF -DE57_BUILD_SHARED=OFF -DE57_BUILD_TEST=OFF -DUSING_STATIC_XERCES=${{ runner.os == 'Windows' && 'ON' || 'OFF' }} -DOPTION_MP_BUILD=ON -DPLUGIN_STANDARD_QFUZZYRESF=ON -DQFUZZYRESF_BUILD_SMOKE_TESTS=ON -DOPTION_BUILD_CCVIEWER=OFF -DCCCORELIB_USE_TBB=OFF -DCCCORELIB_USE_CGAL=OFF
       - name: Build CloudCompare and plugin
         run: cmake --build build --config Release --parallel 3
       - name: Install matching build
@@ -107,8 +131,12 @@ jobs:
           Copy-Item plugin/backend (Join-Path $exe.DirectoryName 'backend') -Recurse
           Copy-Item plugin/scripts (Join-Path $exe.DirectoryName 'scripts') -Recurse
           Copy-Item plugin/docs (Join-Path $exe.DirectoryName 'docs') -Recurse
-          Copy-Item plugin/README.md,plugin/LICENSE,plugin/INSTALL_qFuzzyRESF.cmd $exe.DirectoryName
+          Copy-Item plugin/README.md,plugin/LICENSE,plugin/INSTALL_qFuzzyRESF.cmd,plugin/INSTALLA_qFuzzyRESF.cmd,plugin/START_qFuzzyRESF.cmd,plugin/CHECK_qFuzzyRESF.cmd $exe.DirectoryName
+          Copy-Item CloudCompare/license.txt (Join-Path $exe.DirectoryName 'docs/CloudCompare_LICENSE.txt')
           Copy-Item LASzip/COPYING.txt (Join-Path $exe.DirectoryName "docs/LASzip_LICENSE.txt")
+          Copy-Item xerces-c/LICENSE (Join-Path $exe.DirectoryName 'docs/Xerces_LICENSE.txt')
+          Copy-Item xerces-c/NOTICE (Join-Path $exe.DirectoryName 'docs/Xerces_NOTICE.txt')
+          Copy-Item CloudCompare/plugins/core/IO/qE57IO/extern/libE57Format/LICENSE.md (Join-Path $exe.DirectoryName 'docs/libE57Format_LICENSE.md')
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -118,10 +146,35 @@ jobs:
       - name: Native plugin and Qt-to-IFC bridge smoke test
         env:
           QT_QPA_PLATFORM: offscreen
+          QFUZZYRESF_SMOKE_ARTIFACTS: ${{ github.workspace }}/native-smoke-artifacts
         run: python plugin/scripts/native_smoke.py build dist
+      - name: Record packaged versions and integrity
+        if: runner.os == 'Windows'
+        run: python plugin/scripts/package_manifest.py dist --plugin-source plugin --cloudcompare-source CloudCompare
+      - name: Verify installer with paths containing spaces
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist -Recurse -Filter CloudCompare.exe | Select-Object -First 1
+          $probe = Join-Path $env:RUNNER_TEMP 'qFuzzyRESF installer check'
+          New-Item -ItemType Directory -Force -Path $probe | Out-Null
+          Copy-Item (Join-Path $exe.DirectoryName 'backend') $probe -Recurse
+          Copy-Item (Join-Path $exe.DirectoryName 'scripts') $probe -Recurse
+          & (Join-Path $probe 'scripts/install_backend.ps1') -PythonExecutable (Get-Command python).Source -EnvironmentPath (Join-Path $probe 'python env')
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged installer check failed' }
+      - name: Native diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qFuzzyRESF-0.8.0-${{ runner.os }}-native-diagnostics
+          path: |
+            native-smoke-artifacts/
+            build/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
-          name: qFuzzyRESF-0.4.0-${{ runner.os }}-CloudCompare-001bfd0
+          name: qFuzzyRESF-0.8.0-${{ runner.os }}-CloudCompare-2.14.beta4
           path: dist/
           if-no-files-found: error
           retention-days: 30

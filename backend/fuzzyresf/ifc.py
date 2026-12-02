@@ -14,6 +14,7 @@ import ifcopenshell.validate
 from shapely.geometry import shape, LineString
 from shapely.ops import unary_union
 import trimesh
+from . import __version__
 
 
 def catalogue_project_properties(I):
@@ -138,6 +139,7 @@ def build_ifc(I, output):
     props(
         project,
         {
+            "ToolVersion": __version__,
             "MethodVersion": I.get("method_version", "0.7 experimental local" if "local_refinement" in I else "0.6 experimental"),
             **catalogue_project_properties(I),
             "Profile": I.get("profile", "monotone"),
