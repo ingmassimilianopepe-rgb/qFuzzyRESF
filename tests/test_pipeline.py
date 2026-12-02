@@ -29,6 +29,11 @@ def request(tmp_path, points, scale=1.0):
 def test_two_rooms_ifc_end_to_end(tmp_path, two_rooms):
     job = request(tmp_path, two_rooms)
     assert run(job) == 0
+    summary = json.loads((tmp_path / "result.fuzzyresf" / "summary.json").read_text())
+    assert summary["tool_version"] == "0.8.0"
+    assert summary["profile"] == "experimental_catalogue_continuous"
+    assert summary["method_version"].startswith("0.8")
+    assert summary["catalogue_source"]["sha256"]
     model = ifcopenshell.open(job["output"])
     assert model.schema == "IFC4"
     assert len(model.by_type("IfcWall")) == 5

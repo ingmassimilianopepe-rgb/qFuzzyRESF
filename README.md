@@ -1,83 +1,65 @@
-# qFuzzyRESF — point cloud to BIM IFC
+# qFuzzyRESF 0.8.0 — point cloud to BIM IFC
 
-**Version 0.4.0 · experimental method 0.6.** A native C++/Qt plugin for CloudCompare 2.14 / Qt 6, with a local Python engine and an English interface.
+Native English C++/Qt plugin and local Python backend for **CloudCompare 2.14 beta4 / Qt 6**. This distribution integrates the **method 0.8 catalogue engine of 25 November 2026**. Geometry generation and thresholds are retained; packaging, profile defaults, version reporting and native integration tests are updated.
 
-The research branch adds **method 0.8 catalogue semantic hypotheses**, alongside the
-method 0.7 local opposing-face profiles. These are source code for integration and
-testing; this branch does not supply a newly compiled Windows plugin. See the
-[catalogue contract](docs/CATALOGUE_SEMANTICS.md) and
-[local refinement contract](docs/LOCAL_REFINEMENT.md).
+## Windows installation
 
-## Changes
+Use the complete matching Windows x64 package produced by the build workflow after native checks pass. It contains CloudCompare, the new qFuzzyRESF DLL, the backend, reference catalogue and setup/start scripts. Do not copy its DLL into an unrelated CloudCompare/Qt installation.
 
-- Polygon-only normalization after every fixed-precision wall overlay addresses mixed polygon/line GEOS failures found on three supplied scenes.
-- Wall roof cuts use partitioned parametric sweeps, full-plane clipping and Boolean union. A declared 2 mm overlap within the original wall footprint avoids coincident Boolean seams; it can change the top within this narrow seam. Mesh closure, positive volume and EXPRESS checks remain mandatory.
-- Four legacy profiles separate geometric reconstruction from candidate selection: **Geometry only**, **Monotone fuzzy baseline**, **Evidence support**, and **Relational hypotheses**. Two experimental local opposing-face profiles add a matched mean/minimum comparison.
-- Experimental support intervals distinguish missing support from negative evidence. A bounded mixed-integer solver selects finite candidate sets using neighbouring-wall compatibility and duplicate conflicts. This is not global building-geometry optimization or a learned/calibrated classifier.
-- Reports separate exported geometry from exterior candidates discarded during fusion and explicitly identify partial surface models.
-- Three method 0.8 catalogue profiles share a geometry-only seed and candidate pool. They attach provisional wall-family hypotheses from a typed reference catalogue; physical construction and materials remain unknown.
+1. Extract the entire ZIP into a new writable folder, for example `Documents\qFuzzyRESF_0_8`. Keep its folders together.
+2. Install **Python 3.12 x64** if it is not already available.
+3. Run **INSTALL_qFuzzyRESF.cmd**. The first setup needs Internet for dependencies and creates or updates `%LOCALAPPDATA%\qFuzzyRESF\.venv`. Requirements are located relative to the package, independently of the current working folder.
+4. Run **START_qFuzzyRESF.cmd** and open the CloudCompare included in this package.
+5. Import and select exactly one point cloud, then choose **Plugins → qFuzzyRESF: Generate BIM IFC**. The dialog must show **0.8.0**.
+6. Confirm the original coordinate units, select a new IFC filename and click **Generate IFC**. The default **Catalogue 0.8: mean support** profile uses the bundled reference catalogue. An optional JSON path replaces that catalogue.
+7. Review the IFC and its diagnostic folder. `CHECK_qFuzzyRESF.cmd` checks the Python environment if setup or imports fail.
 
-One **Generate IFC** workflow evaluates supported rooms and additional observed surfaces. The main interior level still assumes predominantly orthogonal walls and a supported horizontal floor/ceiling pair. Multiple-storey spaces, curved rooms, doors/windows, stairs and complete global envelope closure remain unresolved. No superiority over published methods is claimed. See [method](docs/METHOD.md), [research scope](docs/RESEARCH_DIRECTION.md), and [paired protocol](docs/EXPERIMENT_PROTOCOL.md).
+The native smoke tests exercise the actual plugin → Qt dialog → XYZ64 export → Python process → validated IFC chain. Native and backend test logs are separate from the distributable package. A compiled package is published only when its required checks succeed. See [Windows installation](docs/INSTALL_WINDOWS.md) and [build instructions](docs/BUILD.md).
 
-## Windows quick start
+## Method and profiles
 
-1. Extract the entire compiled ZIP into a **new folder**. Start its bundled `CloudCompare.exe`; the DLL requires the matching CloudCompare build.
-2. Reuse your existing Python environment. If dependencies are missing, install Python **3.12 x64** and run **INSTALL_qFuzzyRESF.cmd** beside CloudCompare.exe. It creates/reuses `%LOCALAPPDATA%\qFuzzyRESF\.venv` and finds requirements independently of the working folder.
-3. Open and select exactly one point cloud in the DB tree. Open **Plugins → qFuzzyRESF: Generate BIM IFC** and confirm the title shows **0.4.0**.
-4. Confirm original coordinate units, choose a profile and a **new** `.ifc` filename. Monotone fuzzy remains the baseline default; Evidence and Relational are explicit experimental comparisons.
-5. Click **Generate IFC**. Review the model and diagnostics in an independent IFC viewer. Valid individual solids do not guarantee a complete or globally continuous building.
+The default method uses a geometry-only seed, observed opposing-face proposals and extra counterface searches suggested by a typed reference catalogue. Unobserved catalogue thicknesses are recorded but are not automatically exported. Widths and IFC quantities are recomputed from the actual output geometry; physical thickness and materials remain unverified.
 
-Z must be vertical. Global Shift/Scale is restored. Processing stays local; temporary XYZ64 export requires about 24 bytes per point. The default 3 million occupied-voxel budget may be raised if RAM permits. Cancellation stops the child process, existing files are never overwritten, and failed validation never publishes a partial IFC.
-
-## Profiles and command line
-
-```bash
-python backend/run_pipeline.py --check
-python backend/run_pipeline.py --input building.las --output building.ifc --profile relational
-```
-
-| Profile | Role |
+| Profile | Purpose |
 | --- | --- |
-| `geometry_only` | Geometric baseline with the same repair and regularization stages |
-| `monotone` | Previous weighted-membership gate, preserved for comparison |
-| `evidence` | Expert geometric-mean fit support, observed-support fraction and ignorance bounds |
-| `relational` | Same evidence plus joint finite-candidate selection using wall relations |
-| `experimental_local_continuous` | Geometry-only seed, locally observed opposing-face candidates, mean support utility |
-| `experimental_local_fuzzy` | Identical candidates and guards, minimum support utility |
-| `experimental_catalogue_crisp` | Geometry-only seed, shared catalogue candidate pool, crisp support control |
-| `experimental_catalogue_continuous` | Same candidate pool and guards, mean support aggregation |
-| `experimental_catalogue_fuzzy` | Same candidate pool and guards, minimum support aggregation |
+| `experimental_catalogue_continuous` | **Default** method 0.8 with mean support |
+| `experimental_catalogue_crisp` | Same catalogue candidates with a threshold control |
+| `experimental_catalogue_fuzzy` | Same catalogue candidates with fuzzy minimum support |
+| `geometry_only` | Geometric baseline |
+| `experimental_local_continuous` | Method 0.7 opposing-face mean control |
+| `experimental_local_fuzzy` | Method 0.7 opposing-face minimum control |
+| `monotone` | Legacy weighted-membership baseline |
+| `evidence` | Legacy expert evidence support |
+| `relational` | Legacy constrained relational hypotheses |
 
-Evidence/relational values are **EXPERT_UNCALIBRATED**, not probabilities or statistical confidence intervals. Low observation coverage is recorded as unknown. No scanner-origin/free-space evidence is fabricated. Solver time/resource limits and deterministic fallback are logged; multiple optimal solutions can differ across solver versions.
+Mean support is the default. The fuzzy minimum is available as an experimental comparison: a geometric accuracy benefit has **not** been demonstrated by the controlled development experiments. No trained real-data classifier is supplied. The 0.6 geometric seed, 0.7 local and 0.8 catalogue method identifiers remain distinct from the **0.8.0 packaged tool version**.
 
-The catalogue profiles require `unified` mode. An optional `--catalogue custom.json`
-selects a typed catalogue; omitting it uses the bundled
-`backend/fuzzyresf/catalogue_default.json`. The English dialog also accepts an
-optional catalogue path. A catalogue supplied to another profile is rejected.
-The selected JSON is read and validated once before point-cloud processing, and
-its source path, SHA-256 and frozen snapshot accompany the diagnostics.
+The bundled `MetricHandbook1999_examples` catalogue is a general dimensional reference, not an as-built specification, a regulation or a material measurement. It contains UNKNOWN and wall examples at 241 and 280 mm. Family hypotheses do not certify layers or physical construction. See [catalogue generation](docs/CATALOGUE_ENGINE.md), [catalogue contract](docs/CATALOGUE_SEMANTICS.md) and [local refinement](docs/LOCAL_REFINEMENT.md).
+
+## Input and output
+
+CloudCompare can import supported clouds; the plugin exports the selected cloud as global-coordinate XYZ64. The backend also reads LAS and LAZ directly. Z must be vertical and the main supported interior level remains constrained to local dominant axes. Rooms are provisional. Multiple-storey spaces, curved-room reconstruction, doors/windows, stairs and complete global envelope closure remain unresolved.
+
+Processing stays on the computer. Global Shift/Scale is restored once and coordinate units are explicit. Temporary XYZ64 requires approximately 24 bytes per input point. The default voxel budget is 3 million; raising it increases memory use. Existing outputs are never overwritten, cancellation stops the child process, and failed validation does not publish an incomplete IFC.
+
+`name.ifc` contains IFC4 parametric sweeps and Boolean geometry. `name.fuzzyresf` contains `audit.json`, `inference.json`, `validation.json` and `summary.json`; catalogue profiles also retain the catalogue bytes and provenance. The files record source and output hashes, method/tool versions, unit/frame handling, decisions and limits. A reference IFC is never an inference input. Valid individual solids do not prove a complete building or correct room semantics.
+
+## Command line
 
 ```bash
-python backend/run_pipeline.py --input building.las --output catalogue.ifc \
-  --profile experimental_catalogue_fuzzy --catalogue custom.json
+python backend/run_pipeline.py --version
+python backend/run_pipeline.py --check
+python backend/run_pipeline.py --input building.las --output building.ifc
+python backend/run_pipeline.py --input building.las --output mean.ifc --profile experimental_catalogue_continuous --catalogue custom.json
+python backend/run_pipeline.py --input building.las --output minimum.ifc --profile experimental_catalogue_fuzzy
 ```
 
-The bundled `MetricHandbook1999_examples` catalogue is a general reference prior,
-not an as-built specification, a regulation or a material measurement. Its
-finished-wall examples may support a family hypothesis; they cannot establish
-physical thickness, layers or materials. Door coordination dimensions are not
-wall thicknesses. Doors and windows are not reconstructed.
+Unified mode is the default; `interior` and `exterior` remain explicit legacy CLI compatibility modes. A catalogue path with a non-catalogue profile is rejected. Parameters and decision rules were not tuned to a reference model as part of this packaging update.
 
-LAS, LAZ and plugin XYZ64 are supported. `unified` is the default mode; `interior`/`exterior` remain CLI-only compatibility options. `legacy` is supported only for explicit interior jobs.
+## Reproducibility and licence
 
-## Outputs and verification
-
-`name.ifc` contains IFC4 parametric sweeps and Boolean operations. `name.fuzzyresf` contains `audit.json`, `inference.json`, `validation.json`, and `summary.json`, recording input SHA-256, unit conversion, candidates/relations, geometry, scope, warnings and versions. A reference IFC is never an inference input.
-
-See the current PR workflow for compiled-package and native-test outcomes and [validation](docs/VALIDATION.md) for the measured scope. The earlier semiautomatic single-building model includes manually reviewed interpretations and is not an automatic-output ground truth. Object counts are not semantic accuracy scores.
-
-## Authors and licence
+The method engine originates at commit `209ae1925d965b2525c9cb2ef6b30ce5db43bb2a`. The package build pins CloudCompare and Qt, records component versions and includes its source. See [validation](docs/VALIDATION.md) and [research scope](docs/RESEARCH_DIRECTION.md). Synthetic native tests verify software integration; they are not independent-building accuracy experiments.
 
 Massimiliano Pepe and Donato Palumbo — Department of Engineering and Geology, “G. d’Annunzio” University of Chieti-Pescara. Contact: massimiliano.pepe@unich.it.
 
-GPL-3.0-or-later: [LICENSE](LICENSE). Dependencies retain their licences. User point clouds and reference models are not included.
+GPL-3.0-or-later: [LICENSE](LICENSE). Dependencies retain their own licences. User point clouds and reference BIMs are not included.

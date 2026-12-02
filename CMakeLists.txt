@@ -4,7 +4,7 @@ if(PLUGIN_STANDARD_QFUZZYRESF)
     if(NOT COMMAND AddPlugin)
         message(FATAL_ERROR "Build inside CloudCompare/plugins/private/qFuzzyRESF (Qt 6). See docs/BUILD.md")
     endif()
-    project(qFuzzyRESF LANGUAGES CXX)
+    project(qFuzzyRESF VERSION 0.8.0 LANGUAGES CXX)
     AddPlugin(NAME qFuzzyRESF)
     target_sources(qFuzzyRESF PRIVATE
         include/qFuzzyRESF.h include/FuzzyDialog.h

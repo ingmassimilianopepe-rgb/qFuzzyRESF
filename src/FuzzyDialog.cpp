@@ -30,7 +30,7 @@
 FuzzyDialog::FuzzyDialog(ccPointCloud* cloud, QWidget* parent)
     : QDialog(parent), m_cloud(cloud)
 {
-    setWindowTitle(tr("qFuzzyRESF 0.4.0 · Point cloud to BIM IFC"));
+    setWindowTitle(tr("qFuzzyRESF 0.8.0 · Point cloud to BIM IFC"));
     setModal(true);
     resize(750, 600);
     QSettings settings;
@@ -39,11 +39,12 @@ FuzzyDialog::FuzzyDialog(ccPointCloud* cloud, QWidget* parent)
     auto* title = new QLabel(tr("Cloud: %1 · %2 points").arg(cloud->getName()).arg(cloud->size()));
     title->setTextFormat(Qt::PlainText);
     layout->addWidget(title);
-    auto* scope = new QLabel(tr("Unified reconstruction: connected walls, floors and roofs; rooms where interior evidence supports them. Z must be vertical. Curved walls are approximated by planar segments. Review inferred thicknesses and connections."));
+    auto* scope = new QLabel(tr("Method 0.8: catalogue-guided wall refinement, one supported main level and additional observed surfaces. Z must be vertical. Rooms are provisional; doors and windows are not reconstructed."));
     scope->setWordWrap(true);
     layout->addWidget(scope);
     auto* form = new QFormLayout;
-    QString python = settings.value("python", "python3").toString();
+    QString python = qEnvironmentVariable("QFUZZYRESF_PYTHON");
+    if (python.isEmpty()) python = settings.value("python", "python3").toString();
     if (!QFileInfo::exists(python)) {
         const QStringList candidates = {
             qEnvironmentVariable("LOCALAPPDATA") + "/qFuzzyRESF/.venv/Scripts/python.exe",
@@ -91,15 +92,18 @@ FuzzyDialog::FuzzyDialog(ccPointCloud* cloud, QWidget* parent)
     form->addRow(tr("Original coordinate units"), m_units);
     m_profile = new QComboBox;
     m_profile->setObjectName("reconstructionProfile");
-    m_profile->addItem(tr("Monotone fuzzy (baseline)"), "monotone");
+    m_profile->addItem(tr("Monotone fuzzy (legacy baseline)"), "monotone");
     m_profile->addItem(tr("Evidence support (experimental)"), "evidence");
     m_profile->addItem(tr("Relational hypotheses (experimental)"), "relational");
     m_profile->addItem(tr("Geometry only (research comparison)"), "geometry_only");
     m_profile->addItem(tr("Local opposing faces: continuous (experimental)"), "experimental_local_continuous");
     m_profile->addItem(tr("Local opposing faces: fuzzy minimum (experimental)"), "experimental_local_fuzzy");
     m_profile->addItem(tr("Catalogue families: crisp (experimental)"), "experimental_catalogue_crisp");
-    m_profile->addItem(tr("Catalogue families: continuous (experimental)"), "experimental_catalogue_continuous");
+    m_profile->addItem(tr("Catalogue 0.8: mean support (default)"), "experimental_catalogue_continuous");
     m_profile->addItem(tr("Catalogue families: fuzzy minimum (experimental)"), "experimental_catalogue_fuzzy");
+    const auto selectedProfile = settings.value("profile08", "experimental_catalogue_continuous").toString();
+    const int selectedIndex = m_profile->findData(selectedProfile);
+    m_profile->setCurrentIndex(selectedIndex >= 0 ? selectedIndex : m_profile->findData("experimental_catalogue_continuous"));
     form->addRow(tr("Profile"), m_profile);
     m_catalogue = new QLineEdit;
     m_catalogue->setObjectName("cataloguePath");
@@ -256,6 +260,7 @@ void FuzzyDialog::start()
         QSettings settings;
         settings.setValue("qFuzzyRESF/python", m_python->text().trimmed());
         settings.setValue("qFuzzyRESF/units", m_units->currentIndex());
+        settings.setValue("qFuzzyRESF/profile08", m_profile->currentData().toString());
         settings.setValue("qFuzzyRESF/outputDir", QFileInfo(m_output->text()).absolutePath());
         m_progress->setValue(0);
         log(tr("Starting the local engine. Dependencies must be installed in the selected Python environment."));

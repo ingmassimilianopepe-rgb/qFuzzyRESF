@@ -6,6 +6,7 @@ import ifcopenshell.api
 import ifcopenshell.geom
 import ifcopenshell.validate
 import trimesh
+from . import __version__
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 from .topology import polygons, stable, overlay
@@ -130,7 +131,7 @@ def validate_geometry(m):
 def build_exterior_ifc(I,output):
     f=ifcopenshell.file(schema='IFC4');api=ifcopenshell.api.run
     def entity(cls,name):return api('root.create_entity',f,ifc_class=cls,name=name)
-    project=entity('IfcProject','qFuzzyRESF 0.4.0 | Unified scan to BIM')
+    project=entity('IfcProject',f'qFuzzyRESF {__version__} | Unified scan to BIM')
     api('unit.assign_unit',f,units=[api('unit.add_si_unit',f,unit_type=t) for t in ['LENGTHUNIT','AREAUNIT','VOLUMEUNIT']])
     context=api('context.add_context',f,context_type='Model')
     body=api('context.add_context',f,context_type='Model',context_identifier='Body',target_view='MODEL_VIEW',parent=context)
@@ -140,7 +141,7 @@ def build_exterior_ifc(I,output):
         api('geometry.edit_object_placement',f,product=child,matrix=np.eye(4))
     from .ifc import catalogue_project_properties
     pset=api('pset.add_pset',f,product=project,name='ScanToBIM_Evidence')
-    api('pset.edit_pset',f,pset=pset,properties={**catalogue_project_properties(I),'MethodVersion':I.get('method_version','0.6 experimental'),'ToolVersion':'0.4.0','Mode':I.get('mode','unified'),
+    api('pset.edit_pset',f,pset=pset,properties={**catalogue_project_properties(I),'MethodVersion':I.get('method_version','0.6 experimental'),'ToolVersion':__version__,'Mode':I.get('mode','unified'),
         'SourceSHA256':I['source_sha256'],'ReferenceUsedForReconstruction':False,'ReviewRequired':True,
         'Scope':I['scope'],'RoomsStatus':'Insufficient interior evidence','BuildingEnvelopeClosed':False,
         'FuzzyScoreMeaning':'Expert support index; not calibrated probability',
